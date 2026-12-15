@@ -287,6 +287,10 @@ Seuls les web parlent à la base. 10.4.10.11/32 et 10.4.10.12/32 suffiraient dan
 
 Réponse :
 
+require chiffre la connexion mais ne vérifie pas qui est en face. Un faux serveur placé sur le chemin pourrait se faire passer pour la base et récupérer le mot de passe.
+verify-full vérifie en plus que le certificat est signé par l'autorité de notre base (db-ca.pem) et qu'il porte bien le nom de la base. Il faut donc se connecter par le nom DNS, pas par l'adresse IP.
+L'application utilise simple_app pour n'avoir que les droits utiles : sa base et sa table. avnadmin est le compte d'administration de toute la base. Si le mot de passe de l'application fuit, le pirate n'a pas les droits d'administration.
+
 **Q42.** Que vérifie maintenant /health, et que devient le service si la base tombe ? Quels sont les avantages et les risques d'une sonde qui dépend de la base, par rapport à une sonde qui répond toujours 200 ?
 
 Réponse :
