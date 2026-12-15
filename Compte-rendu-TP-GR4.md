@@ -448,3 +448,17 @@ Essai : Simple App arrêtée sur web2 à 16:25:42.
 – 16:26:11 : Simple App relancée.
 – 16:26:34 : retour à OK, web2 ONLINE, 23 s après la relance (3 sondes réussies plus l'intervalle du script).
 Pendant toute la panne, /health par le répartiteur est resté à 200 : web1 répondait seul et le client ne voyait rien. Seul l'état des membres a montré la panne. Une supervision qui ne teste que l'adresse publique ne voit pas qu'un web est tombé : il faut regarder aussi les membres, ou tester chaque web.
+
+Redimensionnement à chaud derrière le répartiteur. Réalisé par : X.
+Boucle d'observation de l'étape 24 lancée, puis web2 passée de b3-8 (2 vCPU, 8 Go) à b3-16 (4 vCPU, 16 Go), puis remise en b3-8. Possible dans les deux sens parce que web2 démarre sur un volume : le disque ne change pas avec le flavor.
+Agrandissement :
+– 16:31:56 : lancement ;
+– 16:32:20 : dernière réponse de web2 ;
+– 16:32:25 à 16:32:41 : 6 requêtes en échec (000) sur 236, une sur deux. web2 est coupée net mais pas encore retirée par la sonde : ses requêtes attendent jusqu'au délai ;
+– vers 16:32:58 : web2 en ERROR, tout part sur web1, plus aucune erreur ;
+– 16:32:51 : web2 redémarre sur un autre hôte, toujours différent de celui de web1 (anti-affinité respectée) ;
+– 16:34:00 : web2 répond de nouveau. Indisponibilité de web2 : 1 min 40.
+OVHcloud a confirmé le redimensionnement tout seul (confirmResize à 16:33:23) : pas besoin de openstack server resize confirm.
+Vérifié sur web2 : 4 processeurs, 15 Go, Simple App, NFS et UFW revenus seuls. deploy.sh relancé : base prête, contrôle local réussi.
+Retour en b3-8 : lancé à 16:37:33, VM redémarrée à 16:38:37, confirmé à 16:39:27, web2 ONLINE avec 2 processeurs. La boucle était arrêtée pendant ce retour : erreurs non comptées.
+Ce que le répartiteur apporte : le site reste en ligne pendant toute l'opération, web1 sert seul. Sans lui, 1 min 40 de coupure totale. Limite : les quelques secondes avant que la sonde retire web2. Pour zéro erreur, il faudrait d'abord retirer web2 du pool (poids 0 ou membre désactivé), attendre, redimensionner, puis la remettre.
