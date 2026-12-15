@@ -295,6 +295,11 @@ L'application utilise simple_app pour n'avoir que les droits utiles : sa base et
 
 Réponse :
 
+/health lit les messages dans la base. Il répond 200 seulement si PostgreSQL répond. Sinon il renvoie 503 « Stockage temporairement indisponible ».
+Si la base tombe, /health échoue sur les deux web en même temps. La sonde retire les deux membres et le répartiteur répond 503 à tout le monde.
+– Avantage : un web qui ne peut plus lire les messages sort du pool. Le client ne reçoit pas une page cassée, et la panne se voit tout de suite dans member list.
+– Risque : une panne de la base, même courte, coupe tout le site, y compris ce qui fonctionnerait sans elle. Une sonde toujours à 200 garde les web dans le pool même quand ils ne fonctionnent plus vraiment.
+
 ## Partie 4 : audit, cartographie et coût
 
 Étapes 31 à 33 du TP, prévues le 17/12 (repère indicatif).
