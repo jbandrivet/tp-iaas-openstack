@@ -262,9 +262,18 @@ Pour l'éviter : refaire un certificat avant la date, le mettre dans un nouveau 
 
 Réponse :
 
+Le partage NFS est un point unique de panne et il passe par les web. S3 est fait pour stocker beaucoup de fichiers, il est redondant chez OVHcloud et se paie à l'usage.
+Chemin de l'image : le navigateur la télécharge directement sur s3.de.io.cloud.ovh.net, avec une URL signée valable une heure. Elle ne passe ni par le répartiteur ni par les web.
+Les web et le répartiteur ne transportent plus que les pages. Moins de charge et moins de trafic pour eux, surtout avec beaucoup d'images.
+
 **Q39.** Pourquoi un seul membre crée-t-il les identifiants S3, et à qui sont-ils rattachés ? Que pourrait faire une personne qui les récupère, et comment les révoquer ?
 
 Réponse :
+
+Un seul membre les crée pour n'avoir qu'une paire de clés à gérer et à révoquer. Chaque création en ajoute une nouvelle, sans date d'expiration.
+Ils sont rattachés à l'utilisateur OpenStack du groupe et au projet. Pas à une personne, pas à une VM.
+Celui qui les récupère peut lire, ajouter et effacer tous les objets du projet en S3, de n'importe où sur Internet, sans limite de temps.
+Pour les révoquer : openstack ec2 credentials delete avec la clé d'accès, puis en créer une nouvelle paire et la remettre sur les web.
 
 **Q40.** Qu'est-ce qui reste à la charge du groupe avec une base managée, par rapport à un PostgreSQL installé sur une VM ? Pourquoi la placer dans le réseau privé, et quelles adresses précises suffiraient dans --ip-restrictions ?
 
