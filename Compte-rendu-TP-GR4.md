@@ -440,3 +440,11 @@ Diagnostic réseau avec tcpdump. Réalisé par : X.
 – Capture 2 : règle 8080 depuis 10.4.10.0/24 retirée du groupe de sécurité. 0 paquet capturé sur web1 en 20 s, les deux membres en ERROR, le site répond 503. La règle remise, les membres repassent ONLINE. C'est le groupe de sécurité qui bloque : le paquet n'arrive même pas sur la carte réseau de la VM. UFW n'y est pour rien.
 – Capture 3, sur les deux web pendant la publication d'un message, ports 2049 (NFS, serveur 10.4.10.143) et 20184 (PostgreSQL, base en 10.4.10.208) : environ 1 000 paquets vers PostgreSQL par web, et seulement 14 à 19 vers NFS. Le message part dans PostgreSQL. NFS ne sert plus qu'aux sessions. La plus grosse part du trafic PostgreSQL vient des sondes : /health lit les messages dans la base à chaque sonde.
 Couche responsable de chaque comportement : groupe de sécurité pour le blocage du 8080 (capture 2), répartiteur et ses amphorae pour l'origine des requêtes (capture 1), application pour le choix du stockage (capture 3).
+
+Supervision du service. Réalisé par : X.
+Script superviser.sh lancé depuis le poste, toutes les 5 s : il teste https://57.129.72.118/health à travers le répartiteur, relève l'état des membres avec openstack loadbalancer member list, et écrit une ligne OK ou ALERTE avec l'heure dans supervision.log. Une notification s'affiche sur le bureau quand l'état change.
+Essai : Simple App arrêtée sur web2 à 16:25:42.
+– 16:25:57 : ALERTE, web2 ERROR, 15 s après l'arrêt, comme prévu par la sonde (3 échecs à 5 s d'écart).
+– 16:26:11 : Simple App relancée.
+– 16:26:34 : retour à OK, web2 ONLINE, 23 s après la relance (3 sondes réussies plus l'intervalle du script).
+Pendant toute la panne, /health par le répartiteur est resté à 200 : web1 répondait seul et le client ne voyait rien. Seul l'état des membres a montré la panne. Une supervision qui ne teste que l'adresse publique ne voit pas qu'un web est tombé : il faut regarder aussi les membres, ou tester chaque web.
