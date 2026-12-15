@@ -86,113 +86,117 @@ Réponse :
 
 Réponse :
 
-Identiques : l'adresse privée 10.4.10.11, la Floating IP, le contenu du disque, le nom d'hôte et la clé d'hôte SSH (pas d'alerte à la reconnexion). Ce qui peut changer : l'hyperviseur. Chez nous le hostId de web1 a changé (2a6c8d3b… avant le shelve, 5f600517… aujourd'hui).
-Le Port et la Floating IP sont des objets Neutron, pas des morceaux de l'hyperviseur. Le shelve libère l'hyperviseur mais garde l'instance (nom, UUID) et ses Ports. À l'unshelve, la VM est recréée et rebranchée sur le même Port, donc même adresse et même Floating IP.
+Restent pareils : l'adresse privée 10.4.10.11, la Floating IP, le disque, le nom d'hôte et la clé d'hôte SSH. Pas d'alerte SSH à la reconnexion.
+Peut changer : l'hyperviseur. Chez nous il a changé, hostId 2a6c8d3b… avant le shelve, 5f600517… après.
+Le Port et la Floating IP appartiennent à Neutron, pas à l'hyperviseur. Le shelve libère l'hyperviseur mais garde l'instance et ses Ports. À l'unshelve, la VM revient sur le même Port. Même adresse, même Floating IP.
 
 **Q17.** Avant la règle 8080, le curl attend jusqu'au délai maximal au lieu d'échouer aussitôt. Quelle couche jette le paquet ? Qu'aurait-on observé si la règle existait mais que le service n'écoutait que sur 127.0.0.1 ?
 
 Réponse :
 
-C'est le groupe de sécurité qui jette le paquet, sans rien répondre : le client attend jusqu'au délai maximal (curl: (28)).
-Si la règle existait mais que le service n'écoutait que sur 127.0.0.1, le paquet arriverait jusqu'à la VM et le système répondrait aussitôt par un refus de connexion (Connection refused), sans attendre.
+C'est le groupe de sécurité qui jette le paquet. Il ne répond rien, donc curl attend jusqu'au délai maximal.
+Si la règle existait et que le service écoutait seulement sur 127.0.0.1, le paquet arriverait sur la VM. La VM refuserait tout de suite la connexion : Connection refused, sans attente.
 
 **Q18.** Où sont stockés les messages et les images ? Que deviennent-ils si web1 est supprimée ?
 
 Réponse :
 
-Dans DATA_DIR=/var/lib/simple-app : les messages, les images, les identifiants et les sessions. Au départ c'est sur le disque de web1 ; depuis l'étape 17 c'est sur le partage NFS GR4-LAB-share-app.
-Si web1 est supprimée : sur le disque local, tout serait perdu avec la VM. Sur le partage NFS, les données restent et web2 continue à les servir.
+Dans /var/lib/simple-app : messages, images, identifiants et sessions.
+Au début sur le disque de web1. Depuis l'étape 17 sur le partage NFS GR4-LAB-share-app.
+Si web1 est supprimée :
+– sur le disque local, tout est perdu avec la VM ;
+– sur le partage NFS, les données restent et web2 continue à les servir.
 
 **Q19.** Avec le type classic-luks, qui détient la clé de chiffrement, et contre quelle menace ce chiffrement protège-t-il ? Protège-t-il encore les données si la VM est compromise ?
 
 Réponse :
 
-La clé est détenue par OpenStack (le service de clés, Barbican), pas par nous ni par la VM. Le chiffrement est fait côté infrastructure : la VM voit un disque en clair.
-Il protège contre le vol ou la récupération des disques physiques chez l'hébergeur (disque mis au rebut, accès au stockage brut).
-Il ne protège plus rien si la VM est compromise : l'attaquant lit le disque déjà déchiffré, comme l'application.
+La clé est gardée par OpenStack, dans Barbican. Pas par nous, pas par la VM. Le chiffrement se fait côté infra, la VM voit un disque en clair.
+Il protège contre le vol ou la récupération des disques physiques chez OVHcloud.
+Si la VM est piratée, il ne protège plus rien. Le pirate lit le disque déjà déchiffré, comme l'application.
 
 **Q20.** Comparer le disque local du flavor et le volume : que devient chacun si web1 est supprimée, et lequel peut être rattaché à une autre VM ?
 
 Réponse :
 
-Disque local du flavor : il disparaît avec la VM et ne peut pas être rattaché ailleurs.
-Volume GR4-LAB-vol-data : il survit à la suppression de la VM, se détache et se rattache à une autre VM. C'est le volume qu'on peut déplacer.
-Chez nous, web1 et web2 démarrent sur un volume de 50 Go (type classic, delete_on_termination à False), pas sur le disque local : leur disque système survivrait aussi à leur suppression.
+– Disque local du flavor : supprimé avec la VM, ne se rattache pas ailleurs.
+– Volume GR4-LAB-vol-data : reste après la suppression de la VM, se détache et se rattache à une autre VM.
+Chez nous, web1 et web2 démarrent sur un volume de 50 Go qui n'est pas supprimé avec la VM. Leur disque système resterait aussi.
 
 **Q21.** Un snapshot pris sur un volume attaché et en écriture est-il cohérent pour l'application ? Que faudrait-il faire avant pour qu'il le soit ? Pourquoi un snapshot ne remplace-t-il pas une sauvegarde ?
 
 Réponse :
 
-Non. Il fige le disque comme après une coupure de courant : les écritures encore en mémoire ne sont pas dedans, et un fichier peut être à moitié écrit.
-Pour qu'il soit cohérent : arrêter l'application (systemctl stop simple-app) ou geler le système de fichiers (fsfreeze), prendre le snapshot, puis relancer.
-Il ne remplace pas une sauvegarde : il est sur le même stockage que le volume et dépend de lui. Si le stockage bloc est perdu, le snapshot est perdu aussi.
+Non. Le snapshot fige le disque comme une coupure de courant. Les écritures encore en mémoire ne sont pas dedans, un fichier peut être à moitié écrit.
+Pour qu'il soit cohérent : arrêter Simple App ou geler le système de fichiers (fsfreeze), prendre le snapshot, relancer.
+Ce n'est pas une sauvegarde : il est sur le même stockage que le volume et dépend de lui. Si le stockage bloc est perdu, le snapshot aussi.
 
 **Q22.** Pourquoi le share network doit-il viser le sous-réseau des web plutôt qu'un réseau séparé ? Quelle adresse du plan d'adressage le serveur de partage va-t-il occuper ?
 
 Réponse :
 
-Le serveur de partage doit être joignable directement par les web, sans routeur entre eux : on le place dans leur sous-réseau GR4-LAB-sub-web. Sur un réseau séparé, les web ne le joindraient pas.
-Il prend une adresse du pool DHCP du sous-réseau web : chez nous 10.4.10.143.
+Les web doivent joindre le serveur de partage directement, sans routeur. Il faut donc le mettre dans leur sous-réseau GR4-LAB-sub-web. Sur un autre réseau, les web ne le verraient pas.
+Il prend une adresse du pool DHCP du sous-réseau web. Chez nous 10.4.10.143.
 
 **Q23.** L'accès au partage est accordé par adresse IP. Qu'impliquerait une règle d'accès 0.0.0.0/0 ? Pourquoi les adresses fixes des web sont-elles ici indispensables ?
 
 Réponse :
 
-Une règle 0.0.0.0/0 donnerait l'accès en lecture et écriture à toute machine qui peut joindre le serveur de partage, sans mot de passe : n'importe quelle VM du réseau pourrait lire ou effacer les données.
-L'accès est donné par adresse IP. Les web ont des adresses fixes (Ports 10.4.10.11 et 10.4.10.12) : la règle reste juste même si on recrée la VM. Avec le DHCP, l'adresse pourrait changer et le web perdrait l'accès, ou une autre machine le gagnerait.
+Avec 0.0.0.0/0, toute machine qui joint le serveur de partage pourrait lire et écrire dedans, sans mot de passe. N'importe quelle VM pourrait lire ou effacer les données.
+L'accès se donne par adresse IP. Les web ont des adresses fixes, 10.4.10.11 et 10.4.10.12. La règle reste juste même si on recrée la VM. Avec le DHCP l'adresse pourrait changer : le web perdrait l'accès, ou une autre machine le gagnerait.
 
 **Q24.** Pourquoi ne pas attacher le même volume ext4 aux deux web plutôt que d'utiliser NFS ?
 
 Réponse :
 
-Un volume ext4 n'est pas fait pour être monté par deux machines à la fois. Chaque système garde son cache et écrit sans prévenir l'autre : le système de fichiers est vite corrompu.
-NFS passe par un serveur qui gère seul les fichiers : les deux web lisent et écrivent les mêmes fichiers sans se gêner.
+Un volume ext4 n'est pas fait pour deux machines en même temps. Chacune garde son cache et écrit sans prévenir l'autre. Le système de fichiers est vite cassé.
+Avec NFS, un seul serveur gère les fichiers. Les deux web lisent et écrivent les mêmes fichiers sans problème.
 
 **Q25.** Comparer le snapshot de l'étape 15 et le backup : emplacement, dépendance au volume d'origine, usage. Lequel protège contre la perte du stockage bloc ?
 
 Réponse :
 
-Snapshot (étape 15) : sur le même stockage bloc que le volume, lié à lui (le volume ne peut pas être supprimé tant qu'il a des snapshots), rapide. Sert à revenir en arrière vite ou à cloner un volume.
-Backup (étape 18) : copié dans un stockage objet, hors du stockage bloc, indépendant du volume. Sert à restaurer après une vraie perte.
+– Snapshot, étape 15 : sur le même stockage que le volume, lié à lui, rapide. Sert à revenir en arrière ou à copier un volume.
+– Backup, étape 18 : copié dans le stockage objet, hors du stockage bloc, ne dépend plus du volume. Sert à restaurer après une vraie perte.
 C'est le backup qui protège contre la perte du stockage bloc.
 
 **Q26.** Les messages publiés après l'étape 17 sont-ils dans ce backup ? Que faudrait-il sauvegarder pour protéger les données actuelles de Simple App ?
 
 Réponse :
 
-Non. Le backup a été pris sur GR4-LAB-vol-data, et depuis l'étape 17 les données sont sur le partage NFS. Les messages publiés après ne sont pas dans ce backup (la restauration ne montre que les messages d'avant l'étape 17).
-Il faudrait sauvegarder le partage NFS GR4-LAB-share-app (snapshot de partage, ou copie régulière de /var/lib/simple-app vers un stockage objet).
+Non. Le backup a été pris sur GR4-LAB-vol-data. Depuis l'étape 17 les données sont sur le partage NFS. La restauration ne montre que les messages d'avant l'étape 17.
+Il faut sauvegarder le partage NFS GR4-LAB-share-app : snapshot du partage, ou copie régulière de /var/lib/simple-app vers le stockage objet.
 
 **Q27.** Qu'est-ce que web2 héritera de web1 par cette image, et qu'est-ce qui sera propre à web2 ? Pourquoi ne faut-il pas créer l'image tant que /etc/fstab référence encore le volume GR4-LAB-vol-data ?
 
 Réponse :
 
-web2 hérite du disque système de web1 : Ubuntu et ses mises à jour, le durcissement SSH et fail2ban, /opt/simple-app, config.sh, l'unité systemd et /etc/fstab (avec le montage NFS).
-Propre à web2 : son nom d'hôte, ses clés d'hôte SSH (refaites par cloud-init), son Port et son adresse 10.4.10.12, son hyperviseur. Ni Floating IP, ni volume attaché.
-Si /etc/fstab référençait encore GR4-LAB-vol-data, web2 chercherait au démarrage un volume qu'elle n'a pas (il n'est attaché qu'à une seule VM). Grâce à nofail elle resterait joignable, mais Simple App refuserait de démarrer sans ses données montées.
-web1 démarre sur un volume, donc l'image GR4-LAB-img-web1 fait 0 octet et pointe vers un snapshot de volume de 50 Go.
+web2 récupère le disque système de web1 : Ubuntu et ses mises à jour, le durcissement SSH, fail2ban, /opt/simple-app, config.sh, le service systemd et /etc/fstab avec le montage NFS.
+Propre à web2 : son nom d'hôte, ses clés d'hôte SSH refaites par cloud-init, son Port 10.4.10.12, son hyperviseur. Pas de Floating IP, pas de volume attaché.
+Si /etc/fstab citait encore GR4-LAB-vol-data, web2 chercherait au démarrage un volume qu'elle n'a pas. Il n'est attaché qu'à une seule VM. Grâce à nofail elle resterait joignable, mais Simple App ne démarrerait pas sans ses données.
+web1 démarre sur un volume, donc l'image GR4-LAB-img-web1 fait 0 octet. Elle pointe vers un snapshot de volume de 50 Go.
 
 **Q28.** Pourquoi la règle SSH interne vise-t-elle le groupe GR4-LAB-sg-web plutôt que le CIDR 10.4.10.0/24 ? Quelles machines du sous-réseau seraient autorisées avec le CIDR et ne le sont pas avec le groupe ?
 
 Réponse :
 
-La règle par groupe autorise seulement les Ports qui portent GR4-LAB-sg-web, donc nos web, quelle que soit leur adresse. Elle suit seule l'ajout ou le retrait d'un web.
-Avec le CIDR 10.4.10.0/24, seraient aussi autorisés : le serveur de partage NFS, les amphorae du répartiteur, et toute autre machine qu'on placerait dans ce sous-réseau.
+La règle par groupe autorise seulement les Ports qui ont GR4-LAB-sg-web, donc nos web, quelle que soit leur adresse. Elle suit toute seule l'ajout ou le retrait d'un web.
+Avec le CIDR 10.4.10.0/24, seraient aussi autorisés : le serveur de partage NFS, les amphorae du répartiteur, et toute autre machine mise dans ce sous-réseau.
 
 **Q29.** Que se serait-il passé à la création de web2 si un seul hôte avait été disponible ? Pourquoi l'anti-affinité est-elle nécessaire pour que deux web améliorent la disponibilité ?
 
 Réponse :
 
-Avec un seul hôte disponible, la politique anti-affinity aurait refusé de placer web2 à côté de web1 : la création aurait échoué (ERROR, pas d'hôte valable).
-Sans anti-affinité, les deux web pourraient tomber sur le même hôte : une panne de cet hôte arrêterait les deux d'un coup. Chez nous les hostId sont bien différents (5f600517… et ea545d67…).
+Avec un seul hôte, l'anti-affinité aurait refusé de mettre web2 à côté de web1. La création aurait fini en ERROR.
+Sans anti-affinité, les deux web peuvent tomber sur le même hôte. Une panne de cet hôte arrête les deux d'un coup. Chez nous les hostId sont différents, 5f600517… et ea545d67….
 
 **Q30.** Par quel chemin web2 télécharge-t-elle ses mises à jour, et par quel chemin s'y connecte-t-on en SSH ? Pourquoi web1 ne voit-elle pas le contenu de la session SSH vers web2 ?
 
 Réponse :
 
-Mises à jour : web2 sort sur Internet par la Gateway GR4-LAB-gw-internet (SNAT), sans Floating IP.
-SSH : du PC vers web1 par sa Floating IP, puis de web1 vers 10.4.10.12 (ProxyJump), par la règle SSH interne du groupe.
-web1 ne voit pas le contenu : la session SSH vers web2 est chiffrée de bout en bout entre le PC et web2. web1 ne fait que relayer le flux chiffré.
+Mises à jour : web2 sort sur Internet par la Gateway GR4-LAB-gw-internet, sans Floating IP.
+SSH : du PC vers web1 par sa Floating IP, puis de web1 vers 10.4.10.12 avec ProxyJump, grâce à la règle SSH du groupe.
+web1 ne voit pas le contenu. La session SSH est chiffrée du PC jusqu'à web2. web1 ne fait que passer le flux chiffré.
 
 ## Partie 3 : Load Balancer, HTTPS, S3 et base managée
 
@@ -202,55 +206,57 @@ web1 ne voit pas le contenu : la session SSH vers web2 est chiffrée de bout en 
 
 Réponse :
 
-VIP 10.4.10.10 : l'adresse privée du répartiteur dans le sous-réseau web, portée par un Port que les amphorae se partagent.
-Floating IP 57.129.72.118 : l'adresse publique, traduite vers le VIP.
-Adresses des amphorae : celles des machines du répartiteur, prises dans le pool DHCP du sous-réseau. C'est d'elles que partent les requêtes vers les web.
-La Gateway est nécessaire parce que la Floating IP est portée par le routeur : sans Gateway, pas de lien entre Ext-Net et le réseau privé, donc pas de traduction vers le VIP ni de retour des réponses vers Internet.
+– VIP 10.4.10.10 : adresse privée du répartiteur dans le sous-réseau web. Les amphorae se la partagent.
+– Floating IP 57.129.72.118 : adresse publique, renvoyée vers le VIP.
+– Adresses des amphorae : prises dans le pool DHCP du sous-réseau. C'est d'elles que partent les requêtes vers les web.
+La Floating IP est portée par le routeur. Sans Gateway, pas de lien entre Internet et le réseau privé : pas de renvoi vers le VIP, pas de retour des réponses.
 
 **Q32.** Pourquoi la règle 8080 vise-t-elle 10.4.10.0/24 plutôt que le VIP 10.4.10.10/32 ? Que verrait-on dans member list sans cette règle ?
 
 Réponse :
 
-Les requêtes et les sondes n'arrivent pas sur les web depuis le VIP, mais depuis les adresses des amphorae, qui sont dans le pool DHCP du sous-réseau. Il faut donc ouvrir tout 10.4.10.0/24.
-Sans cette règle, member list montre les deux membres en ERROR. C'est ce qu'on a eu : la règle avait été saisie en 10.4.10.0/32, et les membres sont passés ONLINE dès qu'elle a été remise en /24.
+Les requêtes et les sondes n'arrivent pas depuis le VIP mais depuis les amphorae, qui sont dans le pool DHCP. Il faut donc ouvrir tout 10.4.10.0/24.
+Sans cette règle, les deux membres sont en ERROR dans member list. On l'a vu : la règle avait été mise en 10.4.10.0/32, les membres sont passés ONLINE dès qu'elle a été remise en /24.
 
 **Q33.** Avec Delay 5, Timeout 3, Max Retries 3 et Max Retries Down 3, combien de temps faut-il au plus pour retirer un membre en panne, puis pour le réintégrer après sa réparation ? Quel est l'inconvénient d'une sonde plus rapide ?
 
 Réponse :
 
-Retrait : 3 sondes en échec (Max Retries Down), une toutes les 5 s, chacune pouvant attendre 3 s : environ 15 à 18 s au plus.
-Réintégration : 3 sondes réussies (Max Retries) : environ 15 s.
-Une sonde plus rapide charge davantage les web et retire à tort un web simplement lent : il entre et sort du pool sans arrêt.
+Retrait : 3 sondes ratées, une toutes les 5 s, chacune peut attendre 3 s. Environ 15 à 18 s au plus.
+Retour : 3 sondes réussies. Environ 15 s.
+Une sonde plus rapide charge plus les web. Elle retire aussi un web juste lent, qui sort et rentre sans arrêt.
 
 **Q34.** Pourquoi la session reste-t-elle ouverte alors que le répartiteur alterne sans affinité de session ? Quelle autre solution existe (persistance par adresse source ou par cookie), et quelle limite a-t-elle quand un web tombe ?
 
 Réponse :
 
-Les sessions et la clé de signature des cookies sont sur le partage NFS commun : web1 et web2 reconnaissent le même cookie, donc peu importe le web qui répond.
-Autre solution : la persistance de session (par adresse source ou par cookie), qui renvoie toujours un client vers le même web. Limite : si ce web tombe, le client est envoyé sur l'autre, qui ne connaît pas sa session : il est déconnecté. Elle déséquilibre aussi la charge (beaucoup de clients derrière une même adresse).
+Les sessions et la clé des cookies sont sur le partage NFS commun. web1 et web2 reconnaissent le même cookie, peu importe qui répond.
+Autre solution : la persistance de session, par adresse source ou par cookie. Le client va toujours sur le même web.
+Limite : si ce web tombe, le client part sur l'autre qui ne connaît pas sa session. Il est déconnecté. Et la charge est mal répartie si beaucoup de clients sortent par la même adresse.
 
 **Q35.** Pendant la panne de web2, combien de requêtes ont échoué et pendant combien de temps ? Comparer avec le calcul de Q33. Quelle réponse le client reçoit-il quand aucun membre n'est ONLINE ?
 
 Réponse :
 
-Panne de web2 : 0 requête en échec. Dans la boucle, web1 et web2 alternent jusqu'à 12:25:07, puis seul web1 répond à partir de 12:25:09, toujours en 200, jusqu'à la fin de l'observation (12:25:31, 21 requêtes de suite sur web1). Le client ne voit aucune coupure.
-Q33 annonçait 15 à 18 s avant que la sonde retire web2. Pourtant aucune requête n'a échoué : le service arrêté refuse la connexion tout de suite, et le répartiteur renvoie aussitôt la requête vers web1, sans attendre la sonde.
-Aucun membre ONLINE : le répartiteur répond lui-même, code 503, page « 503 Service Unavailable - No server is available to handle this request. ».
+0 requête en échec. web1 et web2 alternent jusqu'à 12:25:07. À partir de 12:25:09 seul web1 répond, toujours en 200, jusqu'à la fin de l'essai à 12:25:31. 21 requêtes de suite sur web1. Aucune coupure pour le client.
+Q33 donnait 15 à 18 s avant le retrait de web2 par la sonde. Pourtant rien n'a échoué : le service arrêté refuse la connexion tout de suite, et le répartiteur envoie aussitôt la requête sur web1, sans attendre la sonde.
+Aucun membre ONLINE : le répartiteur répond lui-même, code 503, « 503 Service Unavailable - No server is available to handle this request. ».
 
 **Q36.** Où le TLS est-il terminé, et quel tronçon reste en clair ? Dans quel cas faudrait-il chiffrer aussi le trafic entre le répartiteur et les web ?
 
 Réponse :
 
-Le TLS est terminé sur le répartiteur (écouteur GR4-LAB-listener-https, TERMINATED_HTTPS sur 443) : le navigateur parle HTTPS jusqu'au VIP. Entre le répartiteur et les web, le trafic reste en HTTP, en clair, sur le port 8080 dans le réseau privé 10.4.10.0/24.
-Il faudrait chiffrer aussi ce tronçon si le réseau privé n'est pas de confiance (partagé avec d'autres machines ou d'autres équipes), ou si une règle l'impose (données de santé, paiement, données personnelles sensibles).
+Le TLS est terminé sur le répartiteur, écouteur GR4-LAB-listener-https sur 443. Le navigateur parle en HTTPS jusqu'au VIP.
+Entre le répartiteur et les web, ça reste en HTTP, en clair, sur le port 8080 dans le réseau privé.
+Il faudrait chiffrer ce tronçon si le réseau privé n'est pas sûr, partagé avec d'autres machines ou d'autres équipes, ou si la loi l'impose : santé, paiement, données personnelles sensibles.
 
 **Q37.** Pourquoi passer par Barbican plutôt que de donner le certificat et la clé directement au répartiteur ? Que se passe-t-il pour les clients dans 30 jours, et que faut-il faire pour l'éviter ?
 
 Réponse :
 
-Barbican garde la clé privée chiffrée, à un seul endroit, avec des droits d'accès. L'écouteur n'a que la référence du secret : la clé n'est ni dans sa configuration ni dans les commandes, et on peut changer le certificat sans recréer l'écouteur.
-Dans 30 jours (14/01/2027), le certificat expire : les navigateurs affichent une erreur et refusent la connexion, et curl échoue.
-Pour l'éviter : refaire un certificat avant la date, le ranger dans un nouveau secret Barbican, puis le mettre sur l'écouteur (openstack loadbalancer listener set --default-tls-container-ref). Mieux, un certificat signé par une autorité reconnue (par exemple Let's Encrypt) avec un nom de domaine et un renouvellement automatique.
+Barbican garde la clé privée chiffrée, à un seul endroit, avec des droits d'accès. L'écouteur n'a que la référence du secret. La clé n'est ni dans sa configuration ni dans les commandes. On peut changer le certificat sans refaire l'écouteur.
+Dans 30 jours, le 14/01/2027, le certificat expire. Les navigateurs affichent une erreur et curl échoue.
+Pour l'éviter : refaire un certificat avant la date, le mettre dans un nouveau secret Barbican, puis sur l'écouteur. Le mieux : un vrai certificat, par exemple Let's Encrypt, avec un nom de domaine et un renouvellement automatique.
 
 **Q38.** Pourquoi déplacer les images du partage NFS vers S3 ? Par quel chemin réseau l'image arrive-t-elle dans le navigateur, et qu'est-ce que cela change pour la charge des web et du répartiteur ?
 
