@@ -46,7 +46,7 @@ Sans elle, une VM en 10.4.10.x ne parle qu'aux machines du même réseau privé.
 Réponse :
 
 Le port 80 c'est le site web : il doit être ouvert à tout le monde.
-Le port 22 c'est l'administration : seul nous en avons besoin. Ouvert à 0.0.0.0/0, tous les robots d'Internet viendraient essayer des mots de passe ou des failles SSH. On le limite à notre adresse d'administration.
+Le port 22 c'est l'administration : nous seuls en avons besoin. Ouvert à 0.0.0.0/0, tous les robots d'Internet viendraient essayer des mots de passe ou des failles SSH. On le limite à notre adresse d'administration.
 
 **Q5.** Un groupe de sécurité est-il stateful ? Que se passe-t-il pour les réponses aux connexions entrantes autorisées ?
 
