@@ -241,9 +241,16 @@ Aucun membre ONLINE : le répartiteur répond lui-même, code 503, page « 503 S
 
 Réponse :
 
+Le TLS est terminé sur le répartiteur (écouteur GR4-LAB-listener-https, TERMINATED_HTTPS sur 443) : le navigateur parle HTTPS jusqu'au VIP. Entre le répartiteur et les web, le trafic reste en HTTP, en clair, sur le port 8080 dans le réseau privé 10.4.10.0/24.
+Il faudrait chiffrer aussi ce tronçon si le réseau privé n'est pas de confiance (partagé avec d'autres machines ou d'autres équipes), ou si une règle l'impose (données de santé, paiement, données personnelles sensibles).
+
 **Q37.** Pourquoi passer par Barbican plutôt que de donner le certificat et la clé directement au répartiteur ? Que se passe-t-il pour les clients dans 30 jours, et que faut-il faire pour l'éviter ?
 
 Réponse :
+
+Barbican garde la clé privée chiffrée, à un seul endroit, avec des droits d'accès. L'écouteur n'a que la référence du secret : la clé n'est ni dans sa configuration ni dans les commandes, et on peut changer le certificat sans recréer l'écouteur.
+Dans 30 jours (14/01/2027), le certificat expire : les navigateurs affichent une erreur et refusent la connexion, et curl échoue.
+Pour l'éviter : refaire un certificat avant la date, le ranger dans un nouveau secret Barbican, puis le mettre sur l'écouteur (openstack loadbalancer listener set --default-tls-container-ref). Mieux, un certificat signé par une autorité reconnue (par exemple Let's Encrypt) avec un nom de domaine et un renouvellement automatique.
 
 **Q38.** Pourquoi déplacer les images du partage NFS vers S3 ? Par quel chemin réseau l'image arrive-t-elle dans le navigateur, et qu'est-ce que cela change pour la charge des web et du répartiteur ?
 
