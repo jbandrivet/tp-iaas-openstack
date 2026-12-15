@@ -462,3 +462,11 @@ OVHcloud a confirmé le redimensionnement tout seul (confirmResize à 16:33:23) 
 Vérifié sur web2 : 4 processeurs, 15 Go, Simple App, NFS et UFW revenus seuls. deploy.sh relancé : base prête, contrôle local réussi.
 Retour en b3-8 : lancé à 16:37:33, VM redémarrée à 16:38:37, confirmé à 16:39:27, web2 ONLINE avec 2 processeurs. La boucle était arrêtée pendant ce retour : erreurs non comptées.
 Ce que le répartiteur apporte : le site reste en ligne pendant toute l'opération, web1 sert seul. Sans lui, 1 min 40 de coupure totale. Limite : les quelques secondes avant que la sonde retire web2. Pour zéro erreur, il faudrait d'abord retirer web2 du pool (poids 0 ou membre désactivé), attendre, redimensionner, puis la remettre.
+
+Tests de cloisonnement. Réalisé par : X.
+Tests en lecture seule depuis le poste, avec nc -vz -w 5, curl et tcpdump (script cloisonnement/tests.sh). Références d'abord : SSH du poste vers web1, base et partage NFS depuis web1 : tout réussit.
+– 1. SSH vers web1 depuis une adresse hors ADMIN_CIDR. Test depuis web2, qui sort par la Gateway en 135.125.185.205. Attendu : bloqué. Observé : délai dépassé, et 0 paquet capturé sur web1. Couche : groupe de sécurité, aucune règle 22 pour cette adresse.
+– 2. Port 8080 de web1 depuis Internet. Attendu : bloqué. Observé : délai dépassé, curl 000. Les paquets arrivent bien sur web1 (vus par tcpdump) : le groupe de sécurité les laisse passer depuis notre adresse d'administration. Couche : UFW dans la VM.
+– 3. Accès direct à web2 depuis le poste. Attendu : impossible. Observé : délai dépassé. web2 n'a aucune Floating IP, son adresse 10.4.10.12 est privée. Couche : réseau, pas d'adresse publique. On ne la joint que par rebond via web1.
+– 4. Base managée depuis le poste. Attendu : impossible. Observé : le nom DNS donne 10.4.10.208, adresse privée, délai dépassé. Couche : réseau, la base n'a pas d'adresse publique. En plus, --ip-restrictions n'accepte que 10.4.10.0/24.
+– 5. Partage NFS depuis une adresse non autorisée. Attendu : impossible. Observé depuis le poste : délai dépassé sur 10.4.10.143:2049. Couche : réseau, adresse privée. Limite du test : pour vérifier la règle d'accès du partage elle-même (seules 10.4.10.11 et .12 autorisées), il faudrait une 3e VM dans le sous-réseau sans règle d'accès. Elle aurait la route mais serait refusée au montage.
