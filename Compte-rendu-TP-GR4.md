@@ -426,3 +426,11 @@ Pour réduire le coût d'un environnement de test :
 ## Approfondissements réalisés
 
 Un paragraphe par approfondissement présenté à la soutenance : titre de sa section dans le TP, membres qui l'ont réalisé, ce qui a été démontré.
+
+UFW en plus du groupe de sécurité. Réalisé par : X.
+UFW activé sur web2 puis sur web1, une session SSH de secours ouverte : entrée refusée par défaut, 22 depuis notre adresse d'administration, 22 et 8080 depuis 10.4.10.0/24. Les deux membres sont restés ONLINE, le site répond en HTTP et en HTTPS, le SSH et le rebond vers web2 fonctionnent.
+Démontré : un curl direct sur le 8080 de la Floating IP de web1 échoue (code 000), alors que le groupe de sécurité l'autorise encore. Le journal de web1 montre les lignes UFW BLOCK sur le port 8080.
+Ordre de traversée : le groupe de sécurité d'abord, à l'entrée du Port Neutron, puis UFW dans la VM. Il faut passer les deux.
+– Le groupe de sécurité protège même si la VM est piratée ou mal configurée : on le gère depuis OpenStack, pas depuis la VM.
+– UFW protège ce que le groupe de sécurité laisse passer : ici le 8080 direct depuis Internet. Il filtre aussi entre machines qui ont le même groupe de sécurité.
+– Limite d'UFW : root sur la VM peut le désactiver.
