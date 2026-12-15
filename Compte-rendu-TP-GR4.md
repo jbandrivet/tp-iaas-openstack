@@ -279,6 +279,10 @@ Pour les révoquer : openstack ec2 credentials delete avec la clé d'accès, pui
 
 Réponse :
 
+Avec une base managée, OVHcloud gère le système, les mises à jour, les sauvegardes et la surveillance. Il nous reste : les bases, les utilisateurs, les droits, les mots de passe et les adresses autorisées. Avec un PostgreSQL sur une VM, tout serait à nous.
+Dans le réseau privé, la base n'a pas d'adresse publique. Elle n'est joignable que par nos machines, jamais depuis Internet.
+Seuls les web parlent à la base. 10.4.10.11/32 et 10.4.10.12/32 suffiraient dans --ip-restrictions.
+
 **Q41.** Que protège sslmode=verify-full que sslmode=require ne protège pas ? Pourquoi l'application utilise-t-elle simple_app plutôt que avnadmin ?
 
 Réponse :
