@@ -22,61 +22,121 @@ Compte rendu du 26/11 déjà déposé sur l'ancien sujet, avec sa propre numéro
 
 Réponse :
 
+Type vrack, VLAN ID 2800.
+Ce n'est pas nous qui l'avons choisi : OpenStack et OVHcloud l'ont attribué tout seuls à la création du réseau dans Horizon.
+Deux réseaux du même vRack avec le même VLAN ID seraient le même réseau : les machines des deux réseaux se verraient, avec des risques de conflits d'adresses.
+
 **Q2.** Combien d'adresses contient 10.4.10.0/24 et combien sont utilisables par des VM ? Quelles adresses sont réservées, et par quoi ?
 
 Réponse :
+
+256 adresses. 254 adresses de machines, sans 10.4.10.0 (réseau) et 10.4.10.255 (diffusion).
+Réservées : 10.4.10.1 pour la Gateway, 10.4.10.100 et 10.4.10.101 pour les serveurs DHCP. Il reste 251 adresses pour des VM.
+Le pool DHCP va de 10.4.10.100 à 10.4.10.220. Nos adresses fixes (.10, .11, .12) sont hors du pool.
 
 **Q3.** À quoi sert la Gateway ? Sans elle, que peut faire une VM qui n'a qu'une adresse 10.4.10.x ?
 
 Réponse :
 
+La Gateway relie le réseau privé à Internet. Elle donne la sortie Internet (SNAT) et permet d'associer des Floating IP.
+Sans elle, une VM en 10.4.10.x ne parle qu'aux machines du même réseau privé. Pas d'Internet, pas de mises à jour, et elle n'est pas joignable depuis l'extérieur.
+
 **Q4.** Pourquoi le port 22 n'est-il pas ouvert à 0.0.0.0/0 alors que le port 80 l'est ?
 
 Réponse :
+
+Le port 80 c'est le site web : il doit être ouvert à tout le monde.
+Le port 22 c'est l'administration : seul nous en avons besoin. Ouvert à 0.0.0.0/0, tous les robots d'Internet viendraient essayer des mots de passe ou des failles SSH. On le limite à notre adresse d'administration.
 
 **Q5.** Un groupe de sécurité est-il stateful ? Que se passe-t-il pour les réponses aux connexions entrantes autorisées ?
 
 Réponse :
 
+Oui, il est stateful. Il suit les connexions.
+Quand une connexion entrante est autorisée, les réponses repartent toutes seules, sans règle de sortie à écrire. Pareil dans l'autre sens pour les connexions sortantes.
+
 **Q6.** Que garantit la politique anti-affinity ? Une VM déjà créée peut-elle être ajoutée au server group après coup ? Pourquoi web1 doit-elle y entrer dès sa création, alors qu'elle restera seule jusqu'à l'étape 21 ?
 
 Réponse :
+
+anti-affinity garantit que les VM du groupe sont sur des hyperviseurs différents. Une panne d'hôte n'arrête pas tout.
+Non, une VM déjà créée ne peut pas entrer dans le server group après coup. Le groupe se choisit seulement à la création.
+web1 doit donc y être dès le début. Sinon, à l'étape 21, web2 ne pourrait pas être placée loin de web1.
 
 **Q7.** Pourquoi créer un Port avec une adresse fixe plutôt que laisser le DHCP attribuer l'adresse de web1 ? Que deviendrait le membre du Load Balancer de l'étape 23, qui vise 10.4.10.11, si l'adresse changeait à la recréation de la VM ?
 
 Réponse :
 
+Avec un Port à adresse fixe, web1 garde toujours 10.4.10.11, même si on recrée la VM. Avec le DHCP, l'adresse peut changer.
+Le membre du Load Balancer vise 10.4.10.11. Si l'adresse changeait, le membre viserait une adresse vide : il passerait en ERROR et web1 ne recevrait plus de trafic. Pareil pour l'accès au partage NFS, donné par adresse.
+
 **Q8.** Avantages et inconvénients d'un disque racine local face à un volume racine Cinder ? Donner un cas où chaque choix est le bon.
 
 Réponse :
+
+Disque local : rapide, compris dans le prix du flavor, mais il disparaît avec la VM et ne se déplace pas.
+Volume Cinder : il survit à la VM, se détache, se rattache, se sauvegarde par snapshot ou backup. Mais il est payé en plus et passe par le réseau.
+– disque local : des web qu'on recrée à volonté depuis une image, sans données dedans ;
+– volume : une machine dont le disque doit survivre, ou qu'on veut pouvoir agrandir ou sauvegarder.
+Chez nous web1 démarre sur un volume de 50 Go par erreur, au lieu du disque local demandé.
 
 **Q9.** L'interface réseau de la VM porte-t-elle la Floating IP ? Où se fait la correspondance entre ${FIP} et 10.4.10.11 ?
 
 Réponse :
 
+Non. Dans web1, l'interface ens3 n'a que 10.4.10.11. La Floating IP n'y est pas.
+La correspondance entre 57.129.111.192 et 10.4.10.11 se fait dans le routeur Neutron, la Gateway, par traduction d'adresse (DNAT à l'entrée, SNAT à la sortie).
+
 **Q10.** Quelle adresse source voit api.ipify.org ? Distinguer SNAT, DNAT et Floating IP. Que deviendrait la sortie Internet si la Floating IP était dissociée mais la Gateway conservée ?
 
 Réponse :
+
+Depuis web1, api.ipify.org voit 57.129.111.192 : sa Floating IP.
+– SNAT : la Gateway remplace l'adresse privée source par son adresse publique pour sortir. Plusieurs VM partagent cette adresse.
+– DNAT : la Gateway remplace l'adresse publique de destination par l'adresse privée, pour entrer.
+– Floating IP : une adresse publique pour une seule VM, dans les deux sens (DNAT et SNAT).
+Sans Floating IP, avec la Gateway, web1 sortirait encore sur Internet par le SNAT de la Gateway, avec son adresse 135.125.185.205. C'est ce que voit web2, qui n'a pas de Floating IP. Mais web1 ne serait plus joignable depuis Internet.
 
 **Q11.** Dans Horizon (Network > Routers), puis avec openstack router show et openstack port list --router, quelle ressource Neutron porte la Gateway créée à l'étape 1 ? Quelles sont ses interfaces, avec leur réseau et leur adresse, et à quoi sert chacune ?
 
 Réponse :
 
+La Gateway est un routeur Neutron : GR4-LAB-gw-internet.
+– 135.125.185.205 sur Ext-Net : la passerelle externe, la sortie vers Internet ;
+– 10.4.10.1 sur GR4-LAB-sub-web : la passerelle du sous-réseau, donnée aux VM par le DHCP ;
+– 10.4.10.153 sur GR4-LAB-sub-web : le port SNAT centralisé, qui fait sortir les VM sans Floating IP.
+
 **Q12.** Différence entre authentification et autorisation dans Keystone. Qu'est-ce qu'un jeton ? Pourquoi expire-t-il, et pourquoi sa valeur ne doit-elle jamais figurer dans un rendu ?
 
 Réponse :
+
+Authentification : Keystone vérifie qui on est, avec l'utilisateur et le mot de passe.
+Autorisation : Keystone dit ce qu'on a le droit de faire, selon le projet et les rôles.
+Le jeton est une preuve d'identité temporaire, envoyée avec chaque appel à la place du mot de passe.
+Il expire pour limiter les dégâts s'il est volé. Il ne doit jamais être dans un rendu : tant qu'il est valable, celui qui le lit a tous nos droits sur le projet.
 
 **Q13.** (Question à répondre uniquement si vous avez créé un application credential, à l'étape 9 ou en approfondissement.) Sans --role, quels rôles reçoit l'application credential ? Que reste-t-il de traçable si tous les membres partagent le mot de passe du groupe ? Pourquoi une expiration en fin de séance ?
 
 Réponse :
 
+NON. Nous n'avons pas créé d'application credential.
+
 **Q14.** Pourquoi le fichier s'appelle-t-il 01-hardening.conf et non 99-hardening.conf ? Quel fichier d'origine contient une valeur contraire et comment le retrouver ? Que fait sshd -t avant le reload ?
 
 Réponse :
 
+sshd garde la première valeur lue pour chaque option. Ubuntu 24.04 lit les fichiers de /etc/ssh/sshd_config.d/ en tête de sshd_config, par ordre alphabétique. 01-hardening.conf passe avant les autres, donc nos valeurs gagnent. Un 99-hardening.conf passerait après 60-cloudimg-settings.conf et ne serait pas toujours pris.
+Valeur contraire : /etc/ssh/sshd_config contient X11Forwarding yes. On le retrouve avec grep -rn X11Forwarding /etc/ssh/, et sshd -T montre la valeur réellement appliquée.
+sshd -t vérifie la syntaxe de la configuration avant le reload. Si elle est fausse, on ne recharge pas, et on ne se coupe pas l'accès SSH.
+
 **Q15.** Que facture encore OVHcloud pour une instance en shelve, pour une instance arrêtée (SHUTOFF), et pour la Floating IP et la Gateway conservées ? Pourquoi la Floating IP reste-t-elle la même au retour ?
 
 Réponse :
+
+En shelve : le calcul n'est plus facturé. Reste facturée l'image ou le volume qui garde le disque.
+Arrêtée en SHUTOFF : l'instance reste réservée sur l'hyperviseur, elle est facturée comme allumée.
+La Floating IP et la Gateway restent facturées tant qu'elles existent, environ 2 € par mois chacune.
+La Floating IP reste la même parce qu'elle est associée au Port Neutron de web1, pas à l'hyperviseur. Le shelve garde le Port, l'unshelve rebranche la VM dessus.
 
 ## Partie 2 : Simple App, stockage et seconde VM
 
