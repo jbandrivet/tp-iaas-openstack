@@ -470,3 +470,12 @@ Tests en lecture seule depuis le poste, avec nc -vz -w 5, curl et tcpdump (scrip
 – 3. Accès direct à web2 depuis le poste. Attendu : impossible. Observé : délai dépassé. web2 n'a aucune Floating IP, son adresse 10.4.10.12 est privée. Couche : réseau, pas d'adresse publique. On ne la joint que par rebond via web1.
 – 4. Base managée depuis le poste. Attendu : impossible. Observé : le nom DNS donne 10.4.10.208, adresse privée, délai dépassé. Couche : réseau, la base n'a pas d'adresse publique. En plus, --ip-restrictions n'accepte que 10.4.10.0/24.
 – 5. Partage NFS depuis une adresse non autorisée. Attendu : impossible. Observé depuis le poste : délai dépassé sur 10.4.10.143:2049. Couche : réseau, adresse privée. Limite du test : pour vérifier la règle d'accès du partage elle-même (seules 10.4.10.11 et .12 autorisées), il faudrait une 3e VM dans le sous-réseau sans règle d'accès. Elle aurait la route mais serait refusée au montage.
+
+Redirection de HTTP vers HTTPS. Réalisé par : X.
+Politique L7 GR4-LAB-l7policy-https sur l'écouteur HTTP, action REDIRECT_PREFIX vers https://57.129.72.118, avec la règle PATH STARTS_WITH / (une politique sans règle ne s'applique jamais).
+Résultat de curl -sI http://57.129.72.118/login :
+HTTP/1.1 302 Found
+location: https://57.129.72.118/login
+En suivant la redirection (curl -L) : 200 sur https://57.129.72.118/login. Les membres restent ONLINE : la sonde va directement sur le 8080 des web, elle ne passe pas par l'écouteur.
+Pourquoi ça ne protège pas la première requête : le navigateur envoie d'abord sa requête en HTTP, en clair. Quelqu'un sur le réseau peut la lire ou la modifier, et répondre à la place du répartiteur, sans jamais rediriger. Le principe de HSTS : le site répond en HTTPS avec un en-tête Strict-Transport-Security, et le navigateur retient qu'il ne doit plus jamais venir en HTTP sur ce site pendant la durée indiquée. Il passe alors en HTTPS tout seul, avant d'envoyer quoi que ce soit. Seule la toute première visite reste exposée (sauf liste de préchargement des navigateurs). Simple App n'envoie pas cet en-tête aujourd'hui. Et HSTS n'a de sens qu'avec un certificat reconnu : avec notre certificat autosigné, le navigateur bloquerait le site.
+Conséquence : http://57.129.72.118/health répond maintenant 302 au lieu de 200. Une vérification en HTTP sans suivre les redirections le voit comme une erreur. Gardé en place, comme le demande le sujet.
