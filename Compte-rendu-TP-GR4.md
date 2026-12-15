@@ -434,3 +434,9 @@ Ordre de traversée : le groupe de sécurité d'abord, à l'entrée du Port Neut
 – Le groupe de sécurité protège même si la VM est piratée ou mal configurée : on le gère depuis OpenStack, pas depuis la VM.
 – UFW protège ce que le groupe de sécurité laisse passer : ici le 8080 direct depuis Internet. Il filtre aussi entre machines qui ont le même groupe de sécurité.
 – Limite d'UFW : root sur la VM peut le désactiver.
+
+Diagnostic réseau avec tcpdump. Réalisé par : X.
+– Capture 1, sur web1, tcpdump sur le port 8080 : les sondes arrivent de 10.4.10.200 et 10.4.10.209, les deux amphorae du répartiteur. Pas du VIP 10.4.10.10, pas du navigateur. Une vague toutes les 5 s, le Delay de la sonde. Chaque amphore ouvre 2 connexions par vague, une par écouteur (HTTP et HTTPS) qui partagent le même pool.
+– Capture 2 : règle 8080 depuis 10.4.10.0/24 retirée du groupe de sécurité. 0 paquet capturé sur web1 en 20 s, les deux membres en ERROR, le site répond 503. La règle remise, les membres repassent ONLINE. C'est le groupe de sécurité qui bloque : le paquet n'arrive même pas sur la carte réseau de la VM. UFW n'y est pour rien.
+– Capture 3, sur les deux web pendant la publication d'un message, ports 2049 (NFS, serveur 10.4.10.143) et 20184 (PostgreSQL, base en 10.4.10.208) : environ 1 000 paquets vers PostgreSQL par web, et seulement 14 à 19 vers NFS. Le message part dans PostgreSQL. NFS ne sert plus qu'aux sessions. La plus grosse part du trafic PostgreSQL vient des sondes : /health lit les messages dans la base à chaque sonde.
+Couche responsable de chaque comportement : groupe de sécurité pour le blocage du 8080 (capture 2), répartiteur et ses amphorae pour l'origine des requêtes (capture 1), application pour le choix du stockage (capture 3).
