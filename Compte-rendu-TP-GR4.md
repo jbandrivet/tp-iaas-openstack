@@ -308,9 +308,29 @@ Si la base tombe, /health échoue sur les deux web en même temps. La sonde reti
 
 Réponse :
 
+Joignable depuis Internet :
+– Floating IP du répartiteur, ports 80 et 443, depuis tout Internet : c'est le site, il doit être public.
+– Floating IP de web1, port 22, depuis notre adresse d'administration : pour administrer les web.
+– Floating IP de web1, port 8080, depuis notre adresse d'administration : tester Simple App sans passer par le répartiteur.
+– Bucket S3 : privé, les images ne se lisent que par URL signée valable une heure.
+Chez nous il reste en plus des règles du Wi-Fi d'hier : port 22 depuis 0.0.0.0/0, et 22 et 8080 depuis deux anciennes adresses. Elles sont à retirer.
+En production, à supprimer en premier : le SSH ouvert sur la Floating IP de web1, surtout depuis 0.0.0.0/0. À remplacer par un bastion ou un VPN, ou par la console Horizon, sans port 22 public. Le 8080 public est aussi à fermer : tout passe par le répartiteur.
+
 **Q44.** Dans quel ordre faudrait-il supprimer toute l'infrastructure du groupe ? Justifier trois contraintes de cet ordre par une dépendance précise.
 
 Réponse :
+
+Ordre de suppression, l'inverse de la création :
+– base managée, bucket S3 (vider d'abord), secret du certificat ;
+– Floating IP du répartiteur, écouteurs, pool, sonde et membres, puis répartiteur ;
+– web2 puis web1, puis leurs volumes de démarrage, leurs Ports, la Floating IP de web1 ;
+– partage NFS puis share network, backup, snapshots puis volume GR4-LAB-vol-data, image ;
+– server group, groupe de sécurité, paire de clés ;
+– interface de la Gateway sur le sous-réseau, Gateway, sous-réseau, réseau.
+Trois contraintes :
+– un volume ne se supprime pas tant qu'il a des snapshots : GR4-LAB-snap-data avant GR4-LAB-vol-data ;
+– un sous-réseau ne se supprime pas tant qu'il porte des Ports : instances, répartiteur, serveur NFS, base et interface du routeur d'abord ;
+– le groupe de sécurité ne se supprime pas tant qu'un Port l'utilise : les Ports des web d'abord. Pareil pour le pool, qui ne part qu'après les écouteurs qui l'utilisent.
 
 **Q45.** Quel est le coût mensuel estimé, et quels sont les trois postes les plus chers ? Que coûte la même infrastructure en shelve, et que proposer pour réduire le coût d'un environnement de test ?
 
