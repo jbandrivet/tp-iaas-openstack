@@ -336,6 +336,27 @@ Trois contraintes :
 
 Réponse :
 
+Prix du catalogue public OVHcloud du 15/12/2026, hors taxes, 730 heures par mois, ce qui existe vraiment dans notre projet :
+– 2 instances b3-8 : 74,75 €
+– base PostgreSQL essential db1-4 : 54,46 €
+– partage NFS 150 Go : 21,24 €
+– répartiteur small : 6,00 €
+– volumes de démarrage 2 x 50 Go : 4,31 €
+– 2 Floating IP : 3,94 €
+– snapshots de volume 60 Go : 2,58 €
+– Gateway S : 2,00 €
+– volumes chiffrés 2 x 10 Go : 0,86 €
+– backup 10 Go : 0,11 €
+– bucket S3 et image : moins de 0,01 €
+Total : environ 170 € HT par mois.
+Les trois postes les plus chers : les instances (75 €), la base managée (54 €) et le partage NFS (21 €).
+En shelve, seul le calcul des instances s'arrête : environ 96 € HT par mois. Volumes, snapshots, Floating IP, Gateway, répartiteur, partage et base restent facturés. Le répartiteur et la base ne se mettent pas en shelve.
+Pour réduire le coût d'un environnement de test :
+– tout supprimer après la séance et tout recréer par script (Terraform ou commandes CLI) ;
+– démarrer les web sur le disque local et pas sur un volume de 50 Go ;
+– un partage NFS plus petit, une base plus petite ou partagée ;
+– supprimer ce qui ne sert plus : le volume GR4-LAB-snap-data et les vieux snapshots.
+
 ### Pièces jointes
 
 À joindre au compte rendu une fois la partie 4 terminée :
