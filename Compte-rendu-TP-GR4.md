@@ -1,0 +1,293 @@
+# Compte rendu du TP IaaS OpenStack OVHcloud
+
+Gabarit à compléter pour le [TP IaaS OpenStack OVHcloud](TP-IaaS-OpenStack.docx), parties 1 à 4.
+
+- Groupe : GR4
+- Membres :
+- Région : DE1
+- Date du dépôt : 15/12/2026
+
+Rappels :
+
+- Un seul compte rendu par groupe pour tout le module : le même fichier se complète à chaque séance et se dépose sur Moodle en fin de séance.
+- Répondre sous chaque question, à la place prévue. Les questions sont rangées par partie du TP. Les parties ne bloquent pas les séances : à chaque dépôt, répondre aux questions des étapes réalisées, quelle que soit leur partie.
+- Aucune preuve n'est demandée : ni capture d'écran, ni sortie de commande. Le formateur contrôle l'infrastructure avec le script de diagnostic.
+- Aucun secret dans ce compte rendu : ni mot de passe, ni jeton, ni clé privée, ni secret d'application credential, ni identifiants S3, ni contenu de `clouds.yaml` ou de `.ovh.conf`.
+
+## Partie 1 : réseau privé et première VM
+
+Étapes 1 à 11 du TP, prévues le 26/11 (repère indicatif).
+
+Compte rendu du 26/11 déjà déposé sur l'ancien sujet, avec sa propre numérotation : ne pas répondre à Q1 à Q15 ci-dessous, sauf pour traiter un point resté sans réponse dans ce dépôt.
+
+**Q1.** Dans la vue détaillée du réseau, relever son type et son VLAN ID (`provider:segmentation_id`). Qui l'a choisi ? Que changerait un VLAN ID identique pour deux réseaux d'un même vRack ?
+
+Réponse :
+
+**Q2.** Combien d'adresses contient `10.${G}.10.0/24` et combien sont utilisables par des VM ? Quelles adresses sont réservées, et par quoi ?
+
+Réponse :
+
+**Q3.** À quoi sert la Gateway ? Sans elle, que peut faire une VM qui n'a qu'une adresse `10.${G}.10.x` ?
+
+Réponse :
+
+**Q4.** Pourquoi le port 22 n'est-il pas ouvert à `0.0.0.0/0` alors que le port 80 l'est ?
+
+Réponse :
+
+**Q5.** Un groupe de sécurité est-il stateful ? Que se passe-t-il pour les réponses aux connexions entrantes autorisées ?
+
+Réponse :
+
+**Q6.** Que garantit la politique `anti-affinity` ? Une VM déjà créée peut-elle être ajoutée au server group après coup ? Pourquoi `web1` doit-elle y entrer dès sa création, alors qu'elle restera seule jusqu'à l'étape 21 ?
+
+Réponse :
+
+**Q7.** Pourquoi créer un Port avec une adresse fixe plutôt que laisser le DHCP attribuer l'adresse de `web1` ? Que deviendrait le membre du Load Balancer de l'étape 23, qui vise `10.${G}.10.11`, si l'adresse changeait à la recréation de la VM ?
+
+Réponse :
+
+**Q8.** Avantages et inconvénients d'un disque racine local face à un volume racine Cinder ? Donner un cas où chaque choix est le bon.
+
+Réponse :
+
+**Q9.** L'interface réseau de la VM porte-t-elle la Floating IP ? Où se fait la correspondance entre `${FIP}` et `10.${G}.10.11` ?
+
+Réponse :
+
+**Q10.** Quelle adresse source voit `api.ipify.org` ? Distinguer SNAT, DNAT et Floating IP. Que deviendrait la sortie Internet si la Floating IP était dissociée mais la Gateway conservée ?
+
+Réponse :
+
+**Q11.** Dans Horizon (Network > Routers), puis avec `openstack router show` et `openstack port list --router`, quelle ressource Neutron porte la Gateway créée à l'étape 1 ? Quelles sont ses interfaces, avec leur réseau et leur adresse, et à quoi sert chacune ?
+
+Réponse :
+
+**Q12.** Différence entre authentification et autorisation dans Keystone. Qu'est-ce qu'un jeton ? Pourquoi expire-t-il, et pourquoi sa valeur ne doit-elle jamais figurer dans un rendu ?
+
+Réponse :
+
+**Q13.** (Question à répondre uniquement si vous avez créé un application credential, à l'étape 9 ou en approfondissement.) Sans `--role`, quels rôles reçoit l'application credential ? Que reste-t-il de traçable si tous les membres partagent le mot de passe du groupe ? Pourquoi une expiration en fin de séance ?
+
+Réponse :
+
+**Q14.** Pourquoi le fichier s'appelle-t-il `01-hardening.conf` et non `99-hardening.conf` ? Quel fichier d'origine contient une valeur contraire et comment le retrouver ? Que fait `sshd -t` avant le `reload` ?
+
+Réponse :
+
+**Q15.** Que facture encore OVHcloud pour une instance en shelve, pour une instance arrêtée (`SHUTOFF`), et pour la Floating IP et la Gateway conservées ? Pourquoi la Floating IP reste-t-elle la même au retour ?
+
+Réponse :
+
+## Partie 2 : Simple App, stockage et seconde VM
+
+Étapes 12 à 21 du TP, prévues le 14/12 (repère indicatif).
+
+**Q16.** Après un unshelve (étape 11 ou début de séance), quels éléments sont identiques à ceux d'avant le shelve (adresse privée, Floating IP, disque, nom d'hôte, clé d'hôte SSH) et lequel peut avoir changé ? Pourquoi le Port Neutron `GR${G}-LAB-port-web1` et la Floating IP restent-ils les mêmes alors que la VM a quitté l'hyperviseur ?
+
+Réponse :
+
+Identiques : l'adresse privée 10.4.10.11, la Floating IP, le contenu du disque, le nom d'hôte et la clé d'hôte SSH (pas d'alerte à la reconnexion). Ce qui peut changer : l'hyperviseur. Chez nous le `hostId` de web1 a changé (2a6c8d3b… avant le shelve, 5f600517… aujourd'hui).
+Le Port et la Floating IP sont des objets Neutron, pas des morceaux de l'hyperviseur. Le shelve libère l'hyperviseur mais garde l'instance (nom, UUID) et ses Ports. À l'unshelve, la VM est recréée et rebranchée sur le même Port, donc même adresse et même Floating IP.
+
+**Q17.** Avant la règle 8080, le `curl` attend jusqu'au délai maximal au lieu d'échouer aussitôt. Quelle couche jette le paquet ? Qu'aurait-on observé si la règle existait mais que le service n'écoutait que sur `127.0.0.1` ?
+
+Réponse :
+
+C'est le groupe de sécurité qui jette le paquet, sans rien répondre : le client attend jusqu'au délai maximal (`curl: (28)`).
+Si la règle existait mais que le service n'écoutait que sur `127.0.0.1`, le paquet arriverait jusqu'à la VM et le système répondrait aussitôt par un refus de connexion (`Connection refused`), sans attendre.
+
+**Q18.** Où sont stockés les messages et les images ? Que deviennent-ils si `web1` est supprimée ?
+
+Réponse :
+
+Dans `DATA_DIR=/var/lib/simple-app` : les messages, les images, les identifiants et les sessions. Au départ c'est sur le disque de web1 ; depuis l'étape 17 c'est sur le partage NFS `GR4-LAB-share-app`.
+Si web1 est supprimée : sur le disque local, tout serait perdu avec la VM. Sur le partage NFS, les données restent et web2 continue à les servir.
+
+**Q19.** Avec le type `classic-luks`, qui détient la clé de chiffrement, et contre quelle menace ce chiffrement protège-t-il ? Protège-t-il encore les données si la VM est compromise ?
+
+Réponse :
+
+La clé est détenue par OpenStack (le service de clés, Barbican), pas par nous ni par la VM. Le chiffrement est fait côté infrastructure : la VM voit un disque en clair.
+Il protège contre le vol ou la récupération des disques physiques chez l'hébergeur (disque mis au rebut, accès au stockage brut).
+Il ne protège plus rien si la VM est compromise : l'attaquant lit le disque déjà déchiffré, comme l'application.
+
+**Q20.** Comparer le disque local du flavor et le volume : que devient chacun si `web1` est supprimée, et lequel peut être rattaché à une autre VM ?
+
+Réponse :
+
+Disque local du flavor : il disparaît avec la VM et ne peut pas être rattaché ailleurs.
+Volume `GR4-LAB-vol-data` : il survit à la suppression de la VM, se détache et se rattache à une autre VM. C'est le volume qu'on peut déplacer.
+Remarque : chez nous web1 et web2 démarrent sur un volume de 50 Go (type `classic`, `delete_on_termination` à `False`), pas sur le disque local : leur disque système survivrait aussi à leur suppression.
+
+**Q21.** Un snapshot pris sur un volume attaché et en écriture est-il cohérent pour l'application ? Que faudrait-il faire avant pour qu'il le soit ? Pourquoi un snapshot ne remplace-t-il pas une sauvegarde ?
+
+Réponse :
+
+Non. Il fige le disque comme après une coupure de courant : les écritures encore en mémoire ne sont pas dedans, et un fichier peut être à moitié écrit.
+Pour qu'il soit cohérent : arrêter l'application (`systemctl stop simple-app`) ou geler le système de fichiers (`fsfreeze`), prendre le snapshot, puis relancer.
+Il ne remplace pas une sauvegarde : il est sur le même stockage que le volume et dépend de lui. Si le stockage bloc est perdu, le snapshot est perdu aussi.
+
+**Q22.** Pourquoi le share network doit-il viser le sous-réseau des web plutôt qu'un réseau séparé ? Quelle adresse du plan d'adressage le serveur de partage va-t-il occuper ?
+
+Réponse :
+
+Le serveur de partage doit être joignable directement par les web, sans routeur entre eux : on le place dans leur sous-réseau `GR4-LAB-sub-web`. Sur un réseau séparé, les web ne le joindraient pas.
+Il prend une adresse du pool DHCP du sous-réseau web : chez nous 10.4.10.143.
+
+**Q23.** L'accès au partage est accordé par adresse IP. Qu'impliquerait une règle d'accès `0.0.0.0/0` ? Pourquoi les adresses fixes des web sont-elles ici indispensables ?
+
+Réponse :
+
+Une règle `0.0.0.0/0` donnerait l'accès en lecture et écriture à toute machine qui peut joindre le serveur de partage, sans mot de passe : n'importe quelle VM du réseau pourrait lire ou effacer les données.
+L'accès est donné par adresse IP. Les web ont des adresses fixes (Ports 10.4.10.11 et 10.4.10.12) : la règle reste juste même si on recrée la VM. Avec le DHCP, l'adresse pourrait changer et le web perdrait l'accès, ou une autre machine le gagnerait.
+
+**Q24.** Pourquoi ne pas attacher le même volume `ext4` aux deux web plutôt que d'utiliser NFS ?
+
+Réponse :
+
+Un volume `ext4` n'est pas fait pour être monté par deux machines à la fois. Chaque système garde son cache et écrit sans prévenir l'autre : le système de fichiers est vite corrompu.
+NFS passe par un serveur qui gère seul les fichiers : les deux web lisent et écrivent les mêmes fichiers sans se gêner.
+
+**Q25.** Comparer le snapshot de l'étape 15 et le backup : emplacement, dépendance au volume d'origine, usage. Lequel protège contre la perte du stockage bloc ?
+
+Réponse :
+
+Snapshot (étape 15) : sur le même stockage bloc que le volume, lié à lui (le volume ne peut pas être supprimé tant qu'il a des snapshots), rapide. Sert à revenir en arrière vite ou à cloner un volume.
+Backup (étape 18) : copié dans un stockage objet, hors du stockage bloc, indépendant du volume. Sert à restaurer après une vraie perte.
+C'est le backup qui protège contre la perte du stockage bloc.
+
+**Q26.** Les messages publiés après l'étape 17 sont-ils dans ce backup ? Que faudrait-il sauvegarder pour protéger les données actuelles de Simple App ?
+
+Réponse :
+
+Non. Le backup a été pris sur `GR4-LAB-vol-data`, et depuis l'étape 17 les données sont sur le partage NFS. Les messages publiés après ne sont pas dans ce backup (la restauration ne montre que les messages d'avant l'étape 17).
+Il faudrait sauvegarder le partage NFS `GR4-LAB-share-app` (snapshot de partage, ou copie régulière de `/var/lib/simple-app` vers un stockage objet).
+
+**Q27.** Qu'est-ce que `web2` héritera de `web1` par cette image, et qu'est-ce qui sera propre à `web2` ? Pourquoi ne faut-il pas créer l'image tant que `/etc/fstab` référence encore le volume `GR${G}-LAB-vol-data` ?
+
+Réponse :
+
+web2 hérite du disque système de web1 : Ubuntu et ses mises à jour, le durcissement SSH et fail2ban, `/opt/simple-app`, `config.sh`, l'unité systemd et `/etc/fstab` (avec le montage NFS).
+Propre à web2 : son nom d'hôte, ses clés d'hôte SSH (refaites par cloud-init), son Port et son adresse 10.4.10.12, son hyperviseur. Ni Floating IP, ni volume attaché.
+Si `/etc/fstab` référençait encore `GR4-LAB-vol-data`, web2 chercherait au démarrage un volume qu'elle n'a pas (il n'est attaché qu'à une seule VM). Grâce à `nofail` elle resterait joignable, mais Simple App refuserait de démarrer sans ses données montées.
+Remarque : web1 démarre sur un volume, donc l'image `GR4-LAB-img-web1` fait 0 octet et pointe vers un snapshot de volume de 50 Go.
+
+**Q28.** Pourquoi la règle SSH interne vise-t-elle le groupe `GR${G}-LAB-sg-web` plutôt que le CIDR `10.${G}.10.0/24` ? Quelles machines du sous-réseau seraient autorisées avec le CIDR et ne le sont pas avec le groupe ?
+
+Réponse :
+
+La règle par groupe autorise seulement les Ports qui portent `GR4-LAB-sg-web`, donc nos web, quelle que soit leur adresse. Elle suit seule l'ajout ou le retrait d'un web.
+Avec le CIDR `10.4.10.0/24`, seraient aussi autorisés : le serveur de partage NFS, les amphorae du répartiteur, et toute autre machine qu'on placerait dans ce sous-réseau.
+
+**Q29.** Que se serait-il passé à la création de `web2` si un seul hôte avait été disponible ? Pourquoi l'anti-affinité est-elle nécessaire pour que deux web améliorent la disponibilité ?
+
+Réponse :
+
+Avec un seul hôte disponible, la politique `anti-affinity` aurait refusé de placer web2 à côté de web1 : la création aurait échoué (`ERROR`, pas d'hôte valable).
+Sans anti-affinité, les deux web pourraient tomber sur le même hôte : une panne de cet hôte arrêterait les deux d'un coup. Chez nous les `hostId` sont bien différents (5f600517… et ea545d67…).
+
+**Q30.** Par quel chemin `web2` télécharge-t-elle ses mises à jour, et par quel chemin s'y connecte-t-on en SSH ? Pourquoi `web1` ne voit-elle pas le contenu de la session SSH vers `web2` ?
+
+Réponse :
+
+Mises à jour : web2 sort sur Internet par la Gateway `GR4-LAB-gw-internet` (SNAT), sans Floating IP.
+SSH : du PC vers web1 par sa Floating IP, puis de web1 vers 10.4.10.12 (ProxyJump), par la règle SSH interne du groupe.
+web1 ne voit pas le contenu : la session SSH vers web2 est chiffrée de bout en bout entre le PC et web2. web1 ne fait que relayer le flux chiffré.
+
+## Partie 3 : Load Balancer, HTTPS, S3 et base managée
+
+Étapes 22 à 30 du TP, prévues le 15/12 (repère indicatif).
+
+**Q31.** Distinguer le VIP, la Floating IP qui sera associée au répartiteur et les adresses des amphorae. Pourquoi la Gateway du réseau privé est-elle nécessaire pour publier un répartiteur placé sur un réseau privé ?
+
+Réponse :
+
+VIP 10.4.10.10 : l'adresse privée du répartiteur dans le sous-réseau web, portée par un Port que les amphorae se partagent.
+Floating IP 57.129.72.118 : l'adresse publique, traduite vers le VIP.
+Adresses des amphorae : celles des machines du répartiteur, prises dans le pool DHCP du sous-réseau. C'est d'elles que partent les requêtes vers les web.
+La Gateway est nécessaire parce que la Floating IP est portée par le routeur : sans Gateway, pas de lien entre Ext-Net et le réseau privé, donc pas de traduction vers le VIP ni de retour des réponses vers Internet.
+
+**Q32.** Pourquoi la règle 8080 vise-t-elle `10.${G}.10.0/24` plutôt que le VIP `10.${G}.10.10/32` ? Que verrait-on dans `member list` sans cette règle ?
+
+Réponse :
+
+Les requêtes et les sondes n'arrivent pas sur les web depuis le VIP, mais depuis les adresses des amphorae, qui sont dans le pool DHCP du sous-réseau. Il faut donc ouvrir tout `10.4.10.0/24`.
+Sans cette règle, `member list` montre les deux membres en `ERROR`. C'est ce qu'on a eu : la règle avait été saisie en `10.4.10.0/32`, et les membres sont passés `ONLINE` dès qu'elle a été remise en `/24`.
+
+**Q33.** Avec Delay 5, Timeout 3, Max Retries 3 et Max Retries Down 3, combien de temps faut-il au plus pour retirer un membre en panne, puis pour le réintégrer après sa réparation ? Quel est l'inconvénient d'une sonde plus rapide ?
+
+Réponse :
+
+Retrait : 3 sondes en échec (Max Retries Down), une toutes les 5 s, chacune pouvant attendre 3 s : environ 15 à 18 s au plus.
+Réintégration : 3 sondes réussies (Max Retries) : environ 15 s.
+Une sonde plus rapide charge davantage les web et retire à tort un web simplement lent : il entre et sort du pool sans arrêt.
+
+**Q34.** Pourquoi la session reste-t-elle ouverte alors que le répartiteur alterne sans affinité de session ? Quelle autre solution existe (persistance par adresse source ou par cookie), et quelle limite a-t-elle quand un web tombe ?
+
+Réponse :
+
+Les sessions et la clé de signature des cookies sont sur le partage NFS commun : web1 et web2 reconnaissent le même cookie, donc peu importe le web qui répond.
+Autre solution : la persistance de session (par adresse source ou par cookie), qui renvoie toujours un client vers le même web. Limite : si ce web tombe, le client est envoyé sur l'autre, qui ne connaît pas sa session : il est déconnecté. Elle déséquilibre aussi la charge (beaucoup de clients derrière une même adresse).
+
+**Q35.** Pendant la panne de `web2`, combien de requêtes ont échoué et pendant combien de temps ? Comparer avec le calcul de Q33. Quelle réponse le client reçoit-il quand aucun membre n'est `ONLINE` ?
+
+Réponse :
+
+Panne de web2 : X requêtes en échec pendant X s (à relever dans la boucle). Normalement aucune ou presque : le service arrêté refuse la connexion, et le répartiteur renvoie aussitôt la requête vers web1, avant même les 15 à 18 s de Q33.
+Aucun membre `ONLINE` : le répartiteur répond lui-même `503 Service Unavailable`.
+
+**Q36.** Où le TLS est-il terminé, et quel tronçon reste en clair ? Dans quel cas faudrait-il chiffrer aussi le trafic entre le répartiteur et les web ?
+
+Réponse :
+
+**Q37.** Pourquoi passer par Barbican plutôt que de donner le certificat et la clé directement au répartiteur ? Que se passe-t-il pour les clients dans 30 jours, et que faut-il faire pour l'éviter ?
+
+Réponse :
+
+**Q38.** Pourquoi déplacer les images du partage NFS vers S3 ? Par quel chemin réseau l'image arrive-t-elle dans le navigateur, et qu'est-ce que cela change pour la charge des web et du répartiteur ?
+
+Réponse :
+
+**Q39.** Pourquoi un seul membre crée-t-il les identifiants S3, et à qui sont-ils rattachés ? Que pourrait faire une personne qui les récupère, et comment les révoquer ?
+
+Réponse :
+
+**Q40.** Qu'est-ce qui reste à la charge du groupe avec une base managée, par rapport à un PostgreSQL installé sur une VM ? Pourquoi la placer dans le réseau privé, et quelles adresses précises suffiraient dans `--ip-restrictions` ?
+
+Réponse :
+
+**Q41.** Que protège `sslmode=verify-full` que `sslmode=require` ne protège pas ? Pourquoi l'application utilise-t-elle `simple_app` plutôt que `avnadmin` ?
+
+Réponse :
+
+**Q42.** Que vérifie maintenant `/health`, et que devient le service si la base tombe ? Quels sont les avantages et les risques d'une sonde qui dépend de la base, par rapport à une sonde qui répond toujours `200` ?
+
+Réponse :
+
+## Partie 4 : audit, cartographie et coût
+
+Étapes 31 à 33 du TP, prévues le 17/12 (repère indicatif).
+
+**Q43.** Lister ce qui reste joignable depuis Internet, avec la source autorisée et la raison de chaque exposition. Quelle exposition supprimer en premier en production, et par quoi la remplacer ?
+
+Réponse :
+
+**Q44.** Dans quel ordre faudrait-il supprimer toute l'infrastructure du groupe ? Justifier trois contraintes de cet ordre par une dépendance précise.
+
+Réponse :
+
+**Q45.** Quel est le coût mensuel estimé, et quels sont les trois postes les plus chers ? Que coûte la même infrastructure en shelve, et que proposer pour réduire le coût d'un environnement de test ?
+
+Réponse :
+
+### Pièces jointes
+
+À joindre au compte rendu une fois la partie 4 terminée :
+
+- [ ] Cartographie `GR${G}-LAB-cartographie.md` (étape 32) : schéma Mermaid complété des flux que l'API ne montre pas, et inventaire avec le bucket et la base managée, sans aucun secret.
+
+## Approfondissements réalisés
+
+Un paragraphe par approfondissement présenté à la soutenance : titre de sa section dans le TP, membres qui l'ont réalisé, ce qui a été démontré.
