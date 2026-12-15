@@ -233,7 +233,7 @@ Autre solution : la persistance de session (par adresse source ou par cookie), q
 
 Réponse :
 
-Panne de web2 : 0 requête en échec. Dans la boucle, web1 et web2 alternent jusqu'à 12:25:07, puis seul web1 répond à partir de 12:25:09, toujours en 200, jusqu'à la fin de l'observation (12:25:31, 22 requêtes de suite sur web1). Le client ne voit aucune coupure.
+Panne de web2 : 0 requête en échec. Dans la boucle, web1 et web2 alternent jusqu'à 12:25:07, puis seul web1 répond à partir de 12:25:09, toujours en 200, jusqu'à la fin de l'observation (12:25:31, 21 requêtes de suite sur web1). Le client ne voit aucune coupure.
 Q33 annonçait 15 à 18 s avant que la sonde retire web2. Pourtant aucune requête n'a échoué : le service arrêté refuse la connexion tout de suite, et le répartiteur renvoie aussitôt la requête vers web1, sans attendre la sonde.
 Aucun membre ONLINE : le répartiteur répond lui-même, code 503, page « 503 Service Unavailable - No server is available to handle this request. ».
 
