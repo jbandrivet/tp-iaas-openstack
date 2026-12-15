@@ -313,7 +313,7 @@ Joignable depuis Internet :
 – Floating IP de web1, port 22, depuis notre adresse d'administration : pour administrer les web.
 – Floating IP de web1, port 8080, depuis notre adresse d'administration : tester Simple App sans passer par le répartiteur.
 – Bucket S3 : privé, les images ne se lisent que par URL signée valable une heure.
-Chez nous il reste en plus des règles du Wi-Fi d'hier : port 22 depuis 0.0.0.0/0, et 22 et 8080 depuis deux anciennes adresses. Elles sont à retirer.
+Il y avait en plus des règles laissées par un Wi-Fi à plusieurs adresses de sortie : port 22 depuis 0.0.0.0/0, et 22 et 8080 depuis d'anciennes adresses. Elles ont été retirées le 15/12 : il reste les 4 règles attendues.
 En production, à supprimer en premier : le SSH ouvert sur la Floating IP de web1, surtout depuis 0.0.0.0/0. À remplacer par un bastion ou un VPN, ou par la console Horizon, sans port 22 public. Le 8080 public est aussi à fermer : tout passe par le répartiteur.
 
 **Q44.** Dans quel ordre faudrait-il supprimer toute l'infrastructure du groupe ? Justifier trois contraintes de cet ordre par une dépendance précise.
